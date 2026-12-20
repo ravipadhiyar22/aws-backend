@@ -6,5 +6,12 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     ignores: ['dist/**'],
+    rules: {
+      // Allow intentionally unused Express parameters prefixed with an underscore (e.g. _next).
+      '@typescript-eslint/no-unused-vars': [
+        'error',
+        { argsIgnorePattern: '^_', varsIgnorePattern: '^_' },
+      ],
+    },
   },
 );

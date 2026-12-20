@@ -1,53 +1,60 @@
-import express, { NextFunction, Request, Response } from 'express';
 import cookieParser from 'cookie-parser';
+import cors, { CorsOptions } from 'cors';
+import express, { Request, Response } from 'express';
 import helmet from 'helmet';
-import cors from 'cors';
-import { config } from './config.js';
-import { logger } from './logger.js';
+import { config } from './config/env.js';
+import { logger } from './config/logger.js';
 import { pool } from './db/pool.js';
+import {
+  globalErrorHandler,
+  notFoundHandler,
+} from './middleware/errorHandler.js';
 import { authRouter } from './routes/auth.js';
 import { productsRouter } from './routes/products.js';
 import { uploadsRouter } from './routes/uploads.js';
 
+const corsOptions: CorsOptions = {
+  origin: (requestOrigin, callback) => {
+    // Allow non-browser requests (curl, health checks, server-to-server) with no Origin header.
+    if (!requestOrigin) {
+      callback(null, true);
+      return;
+    }
+
+    if (config.isDevelopment && requestOrigin.startsWith('http://localhost:')) {
+      callback(null, true);
+      return;
+    }
+
+    if (config.allowedCorsOrigins.includes(requestOrigin)) {
+      callback(null, true);
+      return;
+    }
+
+    callback(new Error(`CORS blocked for origin: ${requestOrigin}`));
+  },
+  credentials: true,
+  methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
+  allowedHeaders: ['Content-Type', 'Authorization'],
+};
+
 export const app = express();
+
+// Required behind a reverse proxy (Nginx / ALB) so secure cookies and client IPs work properly.
 app.set('trust proxy', 1);
 
-const allowedOrigins = config.CORS_ORIGIN.split(',')
-  .map((origin) => origin.trim().replace(/\/$/, ''))
-  .filter(Boolean);
-
-app.use(
-  cors({
-    origin: (origin, callback) => {
-      if (!origin) return callback(null, true);
-      if (config.NODE_ENV === 'development' && origin.startsWith('http://localhost:')) {
-        return callback(null, true);
-      }
-      if (allowedOrigins.includes(origin)) {
-        return callback(null, true);
-      }
-      callback(new Error(`CORS blocked for origin: ${origin}`));
-    },
-    credentials: true,
-    methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization'],
-  }),
-);
-app.use(
-  helmet({
-    crossOriginResourcePolicy: { policy: 'cross-origin' },
-  }),
-);
+app.use(cors(corsOptions));
+app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(express.json());
 app.use(cookieParser());
 
-app.get('/health', async (req: Request, res: Response) => {
+app.get('/health', async (_request: Request, response: Response) => {
   try {
     await pool.query('SELECT 1');
-    res.status(200).json({ status: 'ok', db: 'up' });
-  } catch (err) {
-    logger.error(err, 'Health check failed');
-    res.status(503).json({ status: 'error', db: 'down' });
+    response.status(200).json({ status: 'ok', db: 'up' });
+  } catch (error) {
+    logger.error(error, 'Health check failed');
+    response.status(503).json({ status: 'error', db: 'down' });
   }
 });
 
@@ -55,11 +62,5 @@ app.use('/api/auth', authRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/uploads', uploadsRouter);
 
-app.use((req: Request, res: Response) => {
-  res.status(404).json({ error: 'Route not found' });
-});
-
-app.use((err: Error, req: Request, res: Response, next: NextFunction) => {
-  logger.error(err);
-  res.status(500).json({ error: 'Internal server error' });
-});
+app.use(notFoundHandler);
+app.use(globalErrorHandler);

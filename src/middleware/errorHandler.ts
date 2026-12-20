@@ -1,0 +1,17 @@
+import { NextFunction, Request, Response } from 'express';
+import { logger } from '../config/logger.js';
+
+export function notFoundHandler(_request: Request, response: Response): void {
+  response.status(404).json({ error: 'Route not found' });
+}
+
+// Express identifies error-handling middleware strictly by having all four parameters.
+export function globalErrorHandler(
+  error: Error,
+  _request: Request,
+  response: Response,
+  _next: NextFunction,
+): void {
+  logger.error(error, 'Unhandled request error');
+  response.status(500).json({ error: 'Internal server error' });
+}

@@ -1,8 +1,6 @@
-export interface AuthUser {
-  id: number;
-  email: string;
-  role: 'user' | 'admin';
-}
+import { AuthUser } from './models.js';
+
+export type { AuthUser } from './models.js';
 
 declare global {
   namespace Express {

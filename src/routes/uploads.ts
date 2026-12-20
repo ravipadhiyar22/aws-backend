@@ -1,56 +1,55 @@
 import crypto from 'node:crypto';
-import { Router, Request, Response, NextFunction } from 'express';
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { z } from 'zod';
-import { config } from '../config.js';
+import { NextFunction, Request, Response, Router } from 'express';
+import { config } from '../config/env.js';
+import { createPresignedUploadUrl } from '../lib/s3.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import {
+  IMAGE_EXTENSIONS_BY_MIME_TYPE,
+  PRESIGNED_UPLOAD_EXPIRY_SECONDS,
+  presignUploadSchema,
+} from '../validators/uploadValidators.js';
 
 export const uploadsRouter = Router();
 
-const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+uploadsRouter.post(
+  '/presign',
+  requireAuth,
+  requireAdmin,
+  async (
+    request: Request,
+    response: Response,
+    next: NextFunction,
+  ): Promise<void> => {
+    try {
+      if (!config.aws.s3Bucket) {
+        response.status(500).json({ error: 'S3_BUCKET is not configured' });
+        return;
+      }
 
-const EXTENSION_MAP: Record<string, string> = {
-  'image/jpeg': 'jpg',
-  'image/png': 'png',
-  'image/webp': 'webp',
-};
+      const parsedBody = presignUploadSchema.safeParse(request.body);
+      if (!parsedBody.success) {
+        response
+          .status(400)
+          .json({
+            error: 'Invalid image type or size (max 5MB, jpeg/png/webp)',
+          });
+        return;
+      }
 
-const presignSchema = z.object({
-  contentType: z.enum(['image/jpeg', 'image/png', 'image/webp']),
-  fileSize: z.number().int().min(1).max(MAX_FILE_SIZE),
-});
+      const { contentType, fileSize } = parsedBody.data;
+      const fileExtension = IMAGE_EXTENSIONS_BY_MIME_TYPE[contentType];
+      const objectKey = `products/${crypto.randomUUID()}.${fileExtension}`;
 
-const s3Client = new S3Client({ region: config.AWS_REGION });
+      const uploadUrl = await createPresignedUploadUrl({
+        key: objectKey,
+        contentType,
+        fileSizeBytes: fileSize,
+        expiresInSeconds: PRESIGNED_UPLOAD_EXPIRY_SECONDS,
+      });
 
-uploadsRouter.post('/presign', requireAuth, requireAdmin, async (req: Request, res: Response, next: NextFunction) => {
-  try {
-    if (!config.S3_BUCKET) {
-      res.status(500).json({ error: 'S3_BUCKET is not configured' });
-      return;
+      response.json({ uploadUrl, key: objectKey });
+    } catch (error) {
+      next(error);
     }
-
-    const parsed = presignSchema.safeParse(req.body);
-    if (!parsed.success) {
-      res.status(400).json({ error: 'Invalid image type or size (max 5MB, jpeg/png/webp)' });
-      return;
-    }
-
-    const { contentType, fileSize } = parsed.data;
-    const ext = EXTENSION_MAP[contentType];
-    const key = `products/${crypto.randomUUID()}.${ext}`;
-
-    const command = new PutObjectCommand({
-      Bucket: config.S3_BUCKET,
-      Key: key,
-      ContentType: contentType,
-      ContentLength: fileSize,
-    });
-
-    const uploadUrl = await getSignedUrl(s3Client, command, { expiresIn: 60 });
-
-    res.json({ uploadUrl, key });
-  } catch (err) {
-    next(err);
-  }
-});
+  },
+);
