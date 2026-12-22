@@ -9,6 +9,8 @@ import {
   globalErrorHandler,
   notFoundHandler,
 } from './middleware/errorHandler.js';
+import { globalApiRateLimiter } from './middleware/rateLimiter.js';
+import { requestLogger } from './middleware/requestLogger.js';
 import { authRouter } from './routes/auth.js';
 import { productsRouter } from './routes/products.js';
 import { uploadsRouter } from './routes/uploads.js';
@@ -36,6 +38,13 @@ const corsOptions: CorsOptions = {
   credentials: true,
   methods: ['GET', 'POST', 'PATCH', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Authorization'],
+  // Expose RFC rate-limit headers and X-Request-Id so browser clients can report/display them.
+  exposedHeaders: [
+    'RateLimit',
+    'RateLimit-Policy',
+    'Retry-After',
+    'X-Request-Id',
+  ],
 };
 
 export const app = express();
@@ -43,6 +52,7 @@ export const app = express();
 // Required behind a reverse proxy (Nginx / ALB) so secure cookies and client IPs work properly.
 app.set('trust proxy', 1);
 
+app.use(requestLogger);
 app.use(cors(corsOptions));
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(express.json());
@@ -58,6 +68,7 @@ app.get('/health', async (_request: Request, response: Response) => {
   }
 });
 
+app.use('/api', globalApiRateLimiter);
 app.use('/api/auth', authRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/uploads', uploadsRouter);

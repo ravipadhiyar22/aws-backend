@@ -2,7 +2,7 @@ import bcrypt from 'bcrypt';
 import { CookieOptions } from 'express';
 import jwt, { SignOptions } from 'jsonwebtoken';
 import { config } from '../config/env.js';
-import { pool } from '../db/pool.js';
+import { executeQuery } from '../db/query.js';
 import { AuthUser } from '../types/models.js';
 
 const POSTGRES_UNIQUE_VIOLATION_CODE = '23505';
@@ -54,7 +54,8 @@ export async function registerUser(
     config.auth.bcryptSaltRounds,
   );
 
-  const insertResult = await pool.query(
+  const insertResult = await executeQuery(
+    'auth.register_user',
     `INSERT INTO users (email, password_hash, role)
      VALUES ($1, $2, 'user')
      RETURNING id, email, role`,
@@ -70,7 +71,8 @@ export async function authenticateUser(
 ): Promise<AuthUser | null> {
   const normalizedEmail = normalizeEmail(email);
 
-  const queryResult = await pool.query(
+  const queryResult = await executeQuery(
+    'auth.find_user_by_email',
     `SELECT id, email, password_hash, role
      FROM users
      WHERE email = $1`,

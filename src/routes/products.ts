@@ -1,5 +1,7 @@
 import { NextFunction, Request, Response, Router } from 'express';
+import { logAuditEvent } from '../config/logger.js';
 import { requireAdmin, requireAuth } from '../middleware/auth.js';
+import { productWriteRateLimiter } from '../middleware/rateLimiter.js';
 import {
   addImageToProduct,
   createProduct,
@@ -67,6 +69,7 @@ productsRouter.post(
   '/',
   requireAuth,
   requireAdmin,
+  productWriteRateLimiter,
   async (
     request: Request,
     response: Response,
@@ -83,6 +86,13 @@ productsRouter.post(
       }
 
       const product = await createProduct(parsedBody.data);
+
+      logAuditEvent('info', 'product.created', {
+        reqId: request.id ? String(request.id) : undefined,
+        userId: request.user?.id,
+        productId: product.id,
+      });
+
       response.status(201).json({ product });
     } catch (error) {
       next(error);
@@ -94,6 +104,7 @@ productsRouter.patch(
   '/:id',
   requireAuth,
   requireAdmin,
+  productWriteRateLimiter,
   async (
     request: Request,
     response: Response,
@@ -121,6 +132,12 @@ productsRouter.patch(
         return;
       }
 
+      logAuditEvent('info', 'product.updated', {
+        reqId: request.id ? String(request.id) : undefined,
+        userId: request.user?.id,
+        productId,
+      });
+
       response.json({ product: updatedProduct });
     } catch (error) {
       next(error);
@@ -132,6 +149,7 @@ productsRouter.delete(
   '/:id',
   requireAuth,
   requireAdmin,
+  productWriteRateLimiter,
   async (
     request: Request,
     response: Response,
@@ -150,6 +168,12 @@ productsRouter.delete(
         return;
       }
 
+      logAuditEvent('info', 'product.deleted', {
+        reqId: request.id ? String(request.id) : undefined,
+        userId: request.user?.id,
+        productId,
+      });
+
       response.json({ message: 'Product deleted' });
     } catch (error) {
       next(error);
@@ -161,6 +185,7 @@ productsRouter.post(
   '/:id/images',
   requireAuth,
   requireAdmin,
+  productWriteRateLimiter,
   async (
     request: Request,
     response: Response,
@@ -191,6 +216,13 @@ productsRouter.post(
         return;
       }
 
+      logAuditEvent('info', 'product.image.added', {
+        reqId: request.id ? String(request.id) : undefined,
+        userId: request.user?.id,
+        productId,
+        imageId: result.image.id,
+      });
+
       response.status(201).json({ image: result.image });
     } catch (error) {
       next(error);
@@ -202,6 +234,7 @@ productsRouter.delete(
   '/:id/images/:imageId',
   requireAuth,
   requireAdmin,
+  productWriteRateLimiter,
   async (
     request: Request,
     response: Response,
@@ -220,6 +253,13 @@ productsRouter.delete(
         response.status(404).json({ error: 'Image not found' });
         return;
       }
+
+      logAuditEvent('info', 'product.image.removed', {
+        reqId: request.id ? String(request.id) : undefined,
+        userId: request.user?.id,
+        productId,
+        imageId,
+      });
 
       response.json({ message: 'Image removed' });
     } catch (error) {
