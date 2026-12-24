@@ -1,7 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { config } from '../config/env.js';
-import { logAuditEvent } from '../config/logger.js';
 import { AuthUser } from '../types/models.js';
 
 function isValidAuthPayload(payload: unknown): payload is AuthUser {
@@ -58,12 +57,6 @@ export function requireAdmin(
   }
 
   if (request.user.role !== 'admin') {
-    logAuditEvent('warn', 'auth.forbidden', {
-      reqId: request.id ? String(request.id) : undefined,
-      userId: request.user.id,
-      method: request.method,
-      path: request.baseUrl + request.path,
-    });
     response.status(403).json({ error: 'Admin access required' });
     return;
   }

@@ -1,6 +1,5 @@
 import crypto from 'node:crypto';
-import { logger } from '../config/logger.js';
-import { executeQuery } from '../db/query.js';
+import { pool } from '../db/pool.js';
 import { deleteS3Object } from '../lib/s3.js';
 import { buildPublicImageUrl } from '../lib/storageUrls.js';
 import {
@@ -50,8 +49,7 @@ async function fetchImagesGroupedByProductId(
     return imagesByProductId;
   }
 
-  const imagesResult = await executeQuery<RawProductImageRow>(
-    'products.fetch_images_batch',
+  const imagesResult = await pool.query<RawProductImageRow>(
     `SELECT id, product_id, s3_key, position
      FROM product_images
      WHERE product_id = ANY($1)
@@ -79,14 +77,12 @@ export async function listActiveProducts(pagination: {
   limit: number;
   total: number;
 }> {
-  const countResult = await executeQuery<{ total: number }>(
-    'products.count_active',
+  const countResult = await pool.query<{ total: number }>(
     'SELECT COUNT(*)::int AS total FROM products WHERE is_active = true',
   );
   const totalCount = countResult.rows[0].total;
 
-  const productsResult = await executeQuery<ProductRecord>(
-    'products.list_active',
+  const productsResult = await pool.query<ProductRecord>(
     `SELECT id, name, slug, description, price_cents, is_active, created_at, updated_at
      FROM products
      WHERE is_active = true
@@ -115,8 +111,7 @@ export async function listActiveProducts(pagination: {
 export async function getActiveProductBySlug(
   slug: string,
 ): Promise<ProductWithImages | null> {
-  const productResult = await executeQuery<ProductRecord>(
-    'products.get_by_slug',
+  const productResult = await pool.query<ProductRecord>(
     `SELECT id, name, slug, description, price_cents, is_active, created_at, updated_at
      FROM products
      WHERE slug = $1 AND is_active = true`,
@@ -128,8 +123,7 @@ export async function getActiveProductBySlug(
   }
 
   const productRow = productResult.rows[0];
-  const imagesResult = await executeQuery<RawProductImageRow>(
-    'products.get_images_for_product',
+  const imagesResult = await pool.query<RawProductImageRow>(
     `SELECT id, s3_key, position
      FROM product_images
      WHERE product_id = $1
@@ -150,8 +144,7 @@ export async function createProduct(
 ): Promise<ProductWithImages> {
   const slug = generateProductSlug(input.name);
 
-  const productResult = await executeQuery<ProductRecord>(
-    'products.create',
+  const productResult = await pool.query<ProductRecord>(
     `INSERT INTO products (name, slug, description, price_cents)
      VALUES ($1, $2, $3, $4)
      RETURNING id, name, slug, description, price_cents, is_active, created_at, updated_at`,
@@ -163,8 +156,7 @@ export async function createProduct(
   const createdImages: ProductImage[] = [];
 
   for (let position = 0; position < imageKeys.length; position += 1) {
-    const imageInsertResult = await executeQuery<RawProductImageRow>(
-      'products.create_image',
+    const imageInsertResult = await pool.query<RawProductImageRow>(
       `INSERT INTO product_images (product_id, s3_key, position)
        VALUES ($1, $2, $3)
        RETURNING id, s3_key, position`,
@@ -183,13 +175,12 @@ export async function updateProductById(
   productId: number,
   changes: UpdateProductInput,
 ): Promise<ProductRecord | null> {
-  const existingResult = await executeQuery<
+  const existingResult = await pool.query<
     Pick<
       ProductRecord,
       'id' | 'name' | 'description' | 'price_cents' | 'is_active'
     >
   >(
-    'products.find_for_update',
     'SELECT id, name, description, price_cents, is_active FROM products WHERE id = $1',
     [productId],
   );
@@ -199,8 +190,7 @@ export async function updateProductById(
   }
 
   const existingProduct = existingResult.rows[0];
-  const updatedResult = await executeQuery<ProductRecord>(
-    'products.update',
+  const updatedResult = await pool.query<ProductRecord>(
     `UPDATE products
      SET name = $1, description = $2, price_cents = $3, is_active = $4, updated_at = NOW()
      WHERE id = $5
@@ -221,8 +211,7 @@ export async function deactivateProductById(
   productId: number,
 ): Promise<boolean> {
   // Soft delete keeps the database row and S3 objects intact so the product can be reactivated.
-  const updateResult = await executeQuery<{ id: number }>(
-    'products.deactivate',
+  const updateResult = await pool.query<{ id: number }>(
     `UPDATE products
      SET is_active = false, updated_at = NOW()
      WHERE id = $1 AND is_active = true
@@ -241,8 +230,7 @@ export async function addImageToProduct(
   | { status: 'not_found' }
   | { status: 'limit_reached' }
 > {
-  const productCheckResult = await executeQuery<{ id: number }>(
-    'products.check_exists',
+  const productCheckResult = await pool.query<{ id: number }>(
     'SELECT id FROM products WHERE id = $1',
     [productId],
   );
@@ -250,8 +238,7 @@ export async function addImageToProduct(
     return { status: 'not_found' };
   }
 
-  const imageCountResult = await executeQuery<{ count: number }>(
-    'products.count_images',
+  const imageCountResult = await pool.query<{ count: number }>(
     'SELECT COUNT(*)::int AS count FROM product_images WHERE product_id = $1',
     [productId],
   );
@@ -261,8 +248,7 @@ export async function addImageToProduct(
     return { status: 'limit_reached' };
   }
 
-  const insertResult = await executeQuery<RawProductImageRow>(
-    'products.add_image',
+  const insertResult = await pool.query<RawProductImageRow>(
     `INSERT INTO product_images (product_id, s3_key, position)
      VALUES ($1, $2, $3)
      RETURNING id, s3_key, position`,
@@ -279,8 +265,7 @@ export async function removeImageFromProduct(
   productId: number,
   imageId: number,
 ): Promise<boolean> {
-  const deleteResult = await executeQuery<{ id: number; s3_key: string }>(
-    'products.remove_image',
+  const deleteResult = await pool.query<{ id: number; s3_key: string }>(
     'DELETE FROM product_images WHERE id = $1 AND product_id = $2 RETURNING id, s3_key',
     [imageId, productId],
   );
@@ -295,10 +280,7 @@ export async function removeImageFromProduct(
   try {
     await deleteS3Object(removedS3Key);
   } catch (s3Error) {
-    logger.error(
-      { err: s3Error, s3Key: removedS3Key, productId, imageId },
-      'Failed to delete removed image from S3',
-    );
+    console.error('Failed to delete removed image from S3:', s3Error);
   }
 
   return true;

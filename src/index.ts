@@ -1,28 +1,26 @@
 import { Server } from 'node:http';
 import { app } from './app.js';
 import { config } from './config/env.js';
-import { logger } from './config/logger.js';
 import { pool } from './db/pool.js';
 
 function registerProcessErrorHandlers(): void {
-  // Log fatal process errors then exit so PM2 restarts the service from a clean state.
   process.on('uncaughtException', (error) => {
-    logger.fatal({ err: error }, 'Uncaught exception, shutting down');
+    console.error('Uncaught exception, shutting down:', error);
     process.exit(1);
   });
 
   process.on('unhandledRejection', (reason) => {
-    logger.fatal({ err: reason }, 'Unhandled promise rejection, shutting down');
+    console.error('Unhandled promise rejection, shutting down:', reason);
     process.exit(1);
   });
 }
 
 function registerShutdownHandlers(server: Server): void {
   const shutdown = (signal: NodeJS.Signals) => {
-    logger.info({ signal }, 'Shutdown signal received, closing server');
+    console.log(`${signal} received, closing server...`);
     server.close(async () => {
       await pool.end();
-      logger.info('Server and database pool closed cleanly');
+      console.log('Server and database pool closed cleanly');
       process.exit(0);
     });
   };
@@ -35,21 +33,14 @@ async function startServer(): Promise<void> {
   registerProcessErrorHandlers();
 
   await pool.query('SELECT 1');
-  logger.info('Database connected');
+  console.log('Database connected');
 
   const server = app.listen(config.port, '0.0.0.0', () => {
-    logger.info(
-      {
-        port: config.port,
-        nodeEnv: config.nodeEnv,
-        logLevel: config.logging.level,
-      },
-      'Server started',
-    );
+    console.log(`Server running on port ${config.port}`);
   });
 
   server.on('error', (error) => {
-    logger.error({ err: error }, 'Server failed to start');
+    console.error('Server failed to start:', error);
     process.exit(1);
   });
 
@@ -57,6 +48,6 @@ async function startServer(): Promise<void> {
 }
 
 startServer().catch((error) => {
-  logger.fatal({ err: error }, 'Failed to start server');
+  console.error('Failed to start server:', error);
   process.exit(1);
 });

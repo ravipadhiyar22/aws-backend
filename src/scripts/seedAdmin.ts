@@ -1,7 +1,6 @@
 import 'dotenv/config';
 import bcrypt from 'bcrypt';
 import { config } from '../config/env.js';
-import { logger } from '../config/logger.js';
 import { pool } from '../db/pool.js';
 
 async function seedAdminUser(): Promise<void> {
@@ -9,7 +8,7 @@ async function seedAdminUser(): Promise<void> {
   const adminPassword = process.env.ADMIN_PASSWORD;
 
   if (!adminEmail || !adminPassword) {
-    logger.error('ADMIN_EMAIL and ADMIN_PASSWORD must be set');
+    console.error('ADMIN_EMAIL and ADMIN_PASSWORD must be set');
     process.exit(1);
   }
 
@@ -27,15 +26,15 @@ async function seedAdminUser(): Promise<void> {
   );
 
   if (insertResult.rowCount === 0) {
-    logger.info('Admin user already exists, skipping');
+    console.log('Admin user already exists, skipping');
   } else {
-    logger.info({ user: insertResult.rows[0] }, 'Admin user created');
+    console.log('Admin user created:', insertResult.rows[0]);
   }
 
   await pool.end();
 }
 
 seedAdminUser().catch((error) => {
-  logger.error(error, 'Failed to seed admin');
+  console.error('Failed to seed admin:', error);
   process.exit(1);
 });
