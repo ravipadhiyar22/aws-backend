@@ -9,6 +9,7 @@ import {
   notFoundHandler,
 } from './middleware/errorHandler.js';
 import { globalApiRateLimiter } from './middleware/rateLimiter.js';
+import { requestLogger } from './middleware/requestLogger.js';
 import { authRouter } from './routes/auth.js';
 import { productsRouter } from './routes/products.js';
 import { uploadsRouter } from './routes/uploads.js';
@@ -18,6 +19,7 @@ export const app = express();
 // Required behind a reverse proxy (Nginx / ALB) so secure cookies and client IPs work properly.
 app.set('trust proxy', 1);
 
+app.use(requestLogger);
 app.use(cors(corsOptions));
 app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
 app.use(express.json());
