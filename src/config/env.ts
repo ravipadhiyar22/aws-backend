@@ -1,6 +1,11 @@
 import 'dotenv/config';
 import { z } from 'zod';
 
+const booleanFromEnvSchema = z
+  .enum(['true', 'false'])
+  .default('true')
+  .transform((value) => value === 'true');
+
 const environmentSchema = z.object({
   NODE_ENV: z
     .enum(['development', 'production', 'test'])
@@ -14,6 +19,8 @@ const environmentSchema = z.object({
   AWS_REGION: z.string().default('us-east-1'),
   S3_BUCKET: z.string().default(''),
   CLOUDFRONT_URL: z.string().default(''),
+  RATE_LIMIT_ENABLED: booleanFromEnvSchema,
+  RATE_LIMIT_MULTIPLIER: z.coerce.number().positive().default(1),
 });
 
 const parsedEnvironment = environmentSchema.safeParse(process.env);
@@ -54,5 +61,9 @@ export const config = {
     region: env.AWS_REGION,
     s3Bucket: env.S3_BUCKET,
     cloudFrontUrl: env.CLOUDFRONT_URL,
+  },
+  rateLimit: {
+    enabled: env.RATE_LIMIT_ENABLED,
+    multiplier: env.RATE_LIMIT_MULTIPLIER,
   },
 } as const;

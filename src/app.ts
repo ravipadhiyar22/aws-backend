@@ -8,6 +8,7 @@ import {
   globalErrorHandler,
   notFoundHandler,
 } from './middleware/errorHandler.js';
+import { globalApiRateLimiter } from './middleware/rateLimiter.js';
 import { authRouter } from './routes/auth.js';
 import { productsRouter } from './routes/products.js';
 import { uploadsRouter } from './routes/uploads.js';
@@ -32,6 +33,7 @@ app.get('/health', async (_request: Request, response: Response) => {
   }
 });
 
+app.use('/api', globalApiRateLimiter);
 app.use('/api/auth', authRouter);
 app.use('/api/products', productsRouter);
 app.use('/api/uploads', uploadsRouter);
