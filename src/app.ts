@@ -28,7 +28,7 @@ app.use(cookieParser());
 app.get('/health', async (_request: Request, response: Response) => {
   try {
     await pool.query('SELECT 1');
-    response.status(200).json({ status: 'ok', db: 'up' });
+    response.status(200).json({ status: 'ok,success', db: 'up' });
   } catch (error) {
     console.error('Health check failed:', error);
     response.status(503).json({ status: 'error', db: 'down' });
