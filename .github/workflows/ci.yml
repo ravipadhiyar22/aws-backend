@@ -58,5 +58,6 @@ jobs:
             git pull origin main
             npm ci
             npm run build
+            PGSSLMODE=no-verify npm run migrate:up
             npx pm2 reload ecosystem.config.cjs || npx pm2 start ecosystem.config.cjs
             npx pm2 save
